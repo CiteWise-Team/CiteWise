@@ -330,6 +330,9 @@ router.get('/:groupId/topics', requireGroupAccess((req) => req.params.groupId), 
 // Body: { workspaceId, title?, rationale?, setupMode?, setupStartedAt? }
 //   title + rationale override the DB lookup — used when user has picked a specific topic
 router.post('/import', requireGroupAccess((req) => req.body?.workspaceId), async (req, res) => {
+  // Server-side timing begins when the Draft in CiteWise request reaches this handler.
+  const handoffStartMs = Date.now();
+  const handoffClock = process.hrtime.bigint();
   const workspaceId      = req.body?.workspaceId;
   const titleOverride    = req.body?.title?.trim()    || null;
   const rationaleOverride= req.body?.rationale?.trim()|| null;
@@ -391,6 +394,25 @@ router.post('/import', requireGroupAccess((req) => req.body?.workspaceId), async
     };
 
     await persistBaselineRow(baseline);
+
+    if (req.body?.recordHandoffTiming === true && finalTitle && finalRationale && payload.gaps.length) {
+      const completedAt = new Date().toISOString();
+      const timing = {
+        session_id: sessionId,
+        user_id: req.user?.id ?? null,
+        catalyst_workspace_id: workspaceId.trim(),
+        started_at: new Date(handoffStartMs).toISOString(),
+        completed_at: completedAt,
+        duration_seconds: Number((Number(process.hrtime.bigint() - handoffClock) / 1e9).toFixed(3)),
+      };
+      try {
+        const { error } = await supabase.from('catalyst_handoff_timings').insert(timing);
+        if (error) console.warn('[CATalyst handoff timing] Could not persist:', error.message);
+        console.info('[CATalyst handoff timing]', JSON.stringify(timing));
+      } catch (error) {
+        console.warn('[CATalyst handoff timing] Could not persist:', error.message);
+      }
+    }
 
     console.log(`✓ Created session ${sessionId} for workspace ${workspaceId} (${setupMode}) - title: ${finalTitle?.slice(0,60)}`);
 

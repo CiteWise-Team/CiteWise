@@ -35,7 +35,12 @@ export default function GapWorkshop({ sessionId, catalystData }) {
   const [titleLoading, setTitleLoading] = useState(false);
   const [titleError, setTitleError] = useState("");
   const [chosenTitle, setChosenTitleState] = useState(() => store.getChosenTitle(sessionId));
+  const [manualRationale, setManualRationale] = useState(() => store.getManualRationale(sessionId));
   const [showTitlePanel, setShowTitlePanel] = useState(false);
+
+  useEffect(() => {
+    setManualRationale(store.getManualRationale(sessionId));
+  }, [sessionId]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -88,7 +93,7 @@ export default function GapWorkshop({ sessionId, catalystData }) {
           sessionId,
           gapText: focus.map((g) => g.text).join(" "),
           gaps: focus.map((g) => g.text),
-          rationale: catalystData?.rationale || "",
+          rationale: manualRationale.trim() || catalystData?.rationale || "",
         }),
       });
       if (!res.ok || !payload?.success) throw new Error(payload?.message || "Could not derive titles.");
@@ -107,6 +112,11 @@ export default function GapWorkshop({ sessionId, catalystData }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? "16px" : "14px" }}>
+      <div className="citewise-gap-workshop-panel" style={{ background: "var(--cw-bg-surface, #ffffff)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: 12, padding: "1rem" }}>
+        <label htmlFor="manual-research-rationale" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Add Your Own Rationale</label>
+        <textarea id="manual-research-rationale" rows={4} value={manualRationale} onChange={(event) => { setManualRationale(event.target.value); store.setManualRationale(sessionId, event.target.value); }} placeholder="Paste or type your research rationale..." style={{ width: "100%", boxSizing: "border-box", background: "var(--cw-bg-input, #ffffff)", color: "var(--cw-text-primary, #111827)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: 8, padding: "0.65rem", resize: "vertical" }} />
+        <small>Used for title suggestions and introduction drafting. Leave blank to use the imported rationale.</small>
+      </div>
       {/* ── Panel 1: Research Gap Workshop ─────────────────────── */}
       <div
         className="citewise-gap-workshop-panel cw-m-auto-height"

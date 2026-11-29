@@ -665,7 +665,8 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
         key.startsWith(`citewise.scorePrefs.${sessionId}`) ||
         key.startsWith(`citewise.rrlUsage.${sessionId}`) ||
         key.startsWith(`citewise.draftVersions.${sessionId}`) ||
-        key.startsWith(`citewise.chosenTitle.${sessionId}`)
+        key.startsWith(`citewise.chosenTitle.${sessionId}`) ||
+        key.startsWith(`citewise.manualRationale.${sessionId}`)
       )) {
         localStorage.removeItem(key);
       }

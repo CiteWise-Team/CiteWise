@@ -626,6 +626,7 @@
         });
         const requestBody = {
           userInstructions: store.getInstructions(sessionId),
+          manualRationale: store.getManualRationale(sessionId).trim() || undefined,
           weights: store.getScorePrefs(sessionId).weights,
           gaps: (store.getGaps(sessionId) || []).map((g) => g.text),
           primaryFocusGap: chosenGap,

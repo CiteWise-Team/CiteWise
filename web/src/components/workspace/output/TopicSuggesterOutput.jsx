@@ -76,6 +76,7 @@ export default function TopicSuggesterOutput({
           workspaceId: group_id,
           title: activeItem.title,
           rationale: activeItem.rationale,
+          recordHandoffTiming: true,
           setupMode: "auto",
           setupStartedAt,
         }),

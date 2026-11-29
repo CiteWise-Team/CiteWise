@@ -40,6 +40,10 @@ function makeCatalystSupabaseMock(state, { missingTimingCols = false } = {}) {
         );
 
       const execute = async () => {
+        if (table === 'catalyst_handoff_timings' && ctx.op === 'insert') {
+          state.handoffs.push(ctx.payload);
+          return { data: [ctx.payload], error: null };
+        }
         if (table === 'Topic') {
           return { data: applyFilters(state.topics), error: null };
         }
@@ -138,6 +142,7 @@ describe('T1 Setup-Time Reduction & ?mode=manual Telemetry', () => {
       topics: [{ id: 1, group_id: 'grp-auto-1', title: 'RAG Provenance Study', rationale: 'Reduce hallucinations.' }],
       gaps: [{ id: 1, group_id: 'grp-auto-1', gap: JSON.stringify(['Lack of quote verification', 'Weak gap alignment']) }],
       baselines: [],
+      handoffs: [],
     };
 
     vi.doMock('../common/middlewares/groupAccess.middleware.js', () => ({ requireGroupAccess: () => (_req, _res, next) => next() }));
@@ -224,6 +229,23 @@ describe('T1 Setup-Time Reduction & ?mode=manual Telemetry', () => {
     expect(exportCsv.text).toContain('session_id,catalyst_workspace_id,project_title,source_system,setup_mode,setup_started_at,setup_completed_at,setup_duration_seconds');
     expect(exportCsv.text).toContain(',auto,2026-11-19T12:00:00.000Z,2026-11-19T12:00:05.000Z,5');
     expect(exportCsv.text).toContain(',manual,2026-11-19T12:01:00.000Z,2026-11-19T12:01:50.000Z,50');
+  });
+
+  it('stores a handoff timing only after all three fields are imported', async () => {
+    const sendImport = () => request(app).post('/api/catalyst/import')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({ workspaceId: 'grp-auto-1', recordHandoffTiming: true });
+    const success = await sendImport();
+    expect(success.status).toBe(200);
+    expect(dbState.handoffs).toHaveLength(1);
+    expect(dbState.handoffs[0]).toMatchObject({ session_id: success.body.data.sessionId, catalyst_workspace_id: 'grp-auto-1' });
+    expect(dbState.handoffs[0].duration_seconds).toBeGreaterThanOrEqual(0);
+    expect(Date.parse(dbState.handoffs[0].completed_at)).toBeGreaterThanOrEqual(Date.parse(dbState.handoffs[0].started_at));
+    dbState.gaps = [];
+    dbState.baselines = [];
+    const missingGap = await sendImport();
+    expect(missingGap.status).toBe(200);
+    expect(dbState.handoffs).toHaveLength(1);
   });
 
   it('rejects manual-baseline without title or content', async () => {
