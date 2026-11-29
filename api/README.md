@@ -191,3 +191,8 @@ Password: test67
 - Export to Word/PDF
 - Improved LLM tuning for academic research
 
+
+
+### CATalyst handoff timing
+
+Apply migration `008_catalyst_handoff_timings.sql` to store one row per successful **Draft in CiteWise** import containing a title, rationale, and at least one gap. The backend records server receipt and baseline-persistence completion times, plus monotonic duration in seconds, in `catalyst_handoff_timings`. This excludes browser-to-server travel and subsequent PDF setup. Timing storage failures are logged and do not block imports; check the server logs and migration before collecting evidence.

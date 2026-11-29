@@ -162,6 +162,14 @@ export function setChosenTitle(sessionId, title) {
   write(sessionId, "chosenTitle", title || "");
 }
 
+export function getManualRationale(sessionId) {
+  return read(sessionId, "manualRationale", "");
+}
+
+export function setManualRationale(sessionId, rationale) {
+  write(sessionId, "manualRationale", rationale || "");
+}
+
 // ── User-guided synthesis instructions ─────────────────────────────
 
 export function getInstructions(sessionId) {
@@ -316,7 +324,7 @@ export function removeDraftVersion(sessionId, id) {
 }
 
 export function clearSession(sessionId) {
-  ["gaps", "chosenTitle", "instructions", "scorePrefs", "rrlUsage", "draftVersions"].forEach(
+  ["gaps", "chosenTitle", "manualRationale", "instructions", "scorePrefs", "rrlUsage", "draftVersions"].forEach(
     (name) => localStorage.removeItem(keyFor(sessionId, name))
   );
 }
