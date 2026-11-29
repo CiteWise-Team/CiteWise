@@ -112,11 +112,6 @@ export default function GapWorkshop({ sessionId, catalystData }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? "16px" : "14px" }}>
-      <div className="citewise-gap-workshop-panel" style={{ background: "var(--cw-bg-surface, #ffffff)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: 12, padding: "1rem" }}>
-        <label htmlFor="manual-research-rationale" style={{ display: "block", fontWeight: 700, marginBottom: 8 }}>Add Your Own Rationale</label>
-        <textarea id="manual-research-rationale" rows={4} value={manualRationale} onChange={(event) => { setManualRationale(event.target.value); store.setManualRationale(sessionId, event.target.value); }} placeholder="Paste or type your research rationale..." style={{ width: "100%", boxSizing: "border-box", background: "var(--cw-bg-input, #ffffff)", color: "var(--cw-text-primary, #111827)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: 8, padding: "0.65rem", resize: "vertical" }} />
-        <small>Used for title suggestions and introduction drafting. Leave blank to use the imported rationale.</small>
-      </div>
       {/* ── Panel 1: Research Gap Workshop ─────────────────────── */}
       <div
         className="citewise-gap-workshop-panel cw-m-auto-height"
@@ -595,136 +590,6 @@ export default function GapWorkshop({ sessionId, catalystData }) {
         )}
       </div>
 
-      {/* ── Panel 2: Add Your Own Gap ──────────────────────────── */}
-      <div
-        className="citewise-add-gap-panel"
-        data-guide="citewise-add-gap"
-        style={{
-          background: "var(--cw-bg-surface, #ffffff)",
-          border: "1px solid var(--cw-border, #e5e7eb)",
-          borderRadius: "16px",
-          overflow: "hidden",
-          display: "flex",
-          flexDirection: "column",
-          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.05)",
-        }}
-      >
-        <div
-          className="workflow-card-header"
-          onClick={() => setAddOwnGapOpen((o) => !o)}
-          style={{
-            padding: "1.125rem 1.5rem",
-            borderBottom: addOwnGapOpen ? "1px solid var(--cw-border, #e5e7eb)" : "none",
-            background: "var(--cw-bg-surface-elevated, #f9fafb)",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            gap: "1rem",
-            flexShrink: 0,
-            cursor: "pointer",
-            userSelect: "none",
-          }}
-        >
-          <div>
-            <h2 style={{ margin: 0, fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "1.05rem", color: "var(--cw-text-primary, #0f0e17)" }}>
-              Add Your Own Gap
-            </h2>
-          </div>
-          <span style={{ display: "inline-flex", alignItems: "center", color: "var(--cw-text-muted, #6b7280)", flexShrink: 0 }}>
-            {addOwnGapOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
-          </span>
-        </div>
-
-        {addOwnGapOpen && (
-          <div style={{ padding: "1.25rem 1.5rem" }}>
-          <div style={{ display: "flex", gap: "10px", alignItems: "flex-end" }}>
-            <textarea
-              ref={newGapInputRef}
-              value={newGapText}
-              onChange={(e) => {
-                setNewGapText(e.target.value);
-                e.target.style.height = "auto";
-                e.target.style.height = `${Math.min(Math.max(e.target.scrollHeight, 38), 180)}px`;
-              }}
-              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAdd(); } }}
-              placeholder="Describe a gap you've identified…"
-              rows={1}
-              style={{
-                flex: 1,
-                minHeight: "38px",
-                height: "38px",
-                maxHeight: "180px",
-                background: "var(--cw-bg-input, #ffffff)",
-                border: "1px solid var(--cw-border, #e5e7eb)",
-                borderRadius: "8px",
-                color: "var(--cw-text-primary, #111827)",
-                padding: "0.5rem 0.85rem",
-                fontFamily: "'Poppins', sans-serif",
-                fontSize: "0.85rem",
-                lineHeight: 1.45,
-                resize: "none",
-                overflowY: "auto",
-                outline: "none",
-                boxSizing: "border-box",
-                transition: "border-color 0.15s ease, box-shadow 0.15s ease",
-              }}
-              onFocus={(e) => {
-                e.currentTarget.style.borderColor = "#ea580c";
-                e.currentTarget.style.boxShadow = "0 0 0 2px rgba(234, 88, 12, 0.15)";
-              }}
-              onBlur={(e) => {
-                e.currentTarget.style.borderColor = "var(--cw-border, #e5e7eb)";
-                e.currentTarget.style.boxShadow = "none";
-              }}
-            />
-            <button
-              onClick={handleAdd}
-              disabled={!newGapText.trim()}
-              style={{
-                background: newGapText.trim() ? "#ea580c" : "var(--cw-border-subtle, rgba(255, 255, 255, 0.08))",
-                color: newGapText.trim() ? "#ffffff" : "var(--cw-text-muted, #9ca3af)",
-                border: `1px solid ${newGapText.trim() ? "#ea580c" : "var(--cw-border, #e5e7eb)"}`,
-                borderRadius: "8px",
-                padding: "0 18px",
-                height: "38px",
-                cursor: newGapText.trim() ? "pointer" : "not-allowed",
-                fontFamily: "'Poppins', sans-serif",
-                fontSize: "0.82rem",
-                fontWeight: 700,
-                flexShrink: 0,
-                transition: "all 180ms ease",
-                boxShadow: newGapText.trim() ? "0 2px 8px rgba(234, 88, 12, 0.22)" : "none",
-              }}
-              onMouseEnter={(e) => {
-                if (newGapText.trim()) {
-                  e.currentTarget.style.background = "#c2410c";
-                  e.currentTarget.style.borderColor = "#c2410c";
-                  e.currentTarget.style.transform = "translateY(-1px)";
-                  e.currentTarget.style.boxShadow = "0 4px 14px rgba(234, 88, 12, 0.35)";
-                }
-              }}
-              onMouseLeave={(e) => {
-                if (newGapText.trim()) {
-                  e.currentTarget.style.background = "#ea580c";
-                  e.currentTarget.style.borderColor = "#ea580c";
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.boxShadow = "0 2px 8px rgba(234, 88, 12, 0.22)";
-                }
-              }}
-              onMouseDown={(e) => {
-                if (newGapText.trim()) {
-                  e.currentTarget.style.transform = "translateY(0)";
-                  e.currentTarget.style.boxShadow = "0 2px 6px rgba(234, 88, 12, 0.2)";
-                }
-              }}
-            >
-              Add
-            </button>
-          </div>
-        </div>
-        )}
-      </div>
-
       {/* ── Panel 3: Title From Gap(s) ─────────────────────────── */}
       <div
         className="citewise-title-gap-panel"
@@ -930,6 +795,145 @@ export default function GapWorkshop({ sessionId, catalystData }) {
         </div>
       )}
     </div>
+      <div className="citewise-gap-workshop-panel" style={{ background: "var(--cw-bg-surface, #ffffff)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: "16px", overflow: "hidden", boxShadow: "0 4px 16px rgba(0, 0, 0, 0.05)" }}>
+        <div className="workflow-card-header" style={{ padding: "1.125rem 1.5rem", borderBottom: "1px solid var(--cw-border, #e5e7eb)", background: "var(--cw-bg-surface-elevated, #f9fafb)" }}>
+          <label htmlFor="manual-research-rationale" style={{ margin: 0, fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "1.05rem", color: "var(--cw-text-primary, #0f0e17)" }}>Add Your Own Rationale</label>
+        </div>
+        <div style={{ padding: "1.25rem 1.5rem" }}>
+          <textarea id="manual-research-rationale" aria-describedby="manual-rationale-help" rows={4} value={manualRationale} onChange={(event) => { setManualRationale(event.target.value); store.setManualRationale(sessionId, event.target.value); }} placeholder="Paste or type your research rationale..." style={{ width: "100%", boxSizing: "border-box", background: "var(--cw-bg-input, #ffffff)", color: "var(--cw-text-primary, #111827)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: "10px", padding: "0.65rem 0.85rem", fontFamily: "'Poppins', sans-serif", resize: "vertical" }} />
+          <small id="manual-rationale-help" style={{ color: "var(--cw-text-muted, #6b7280)", display: "block", marginTop: 6 }}>Used for title suggestions and introduction drafting. Leave blank to use the imported rationale.</small>
+        </div>
+      </div>
+      {/* ── Panel 2: Add Your Own Gap ──────────────────────────── */}
+      <div
+        className="citewise-add-gap-panel"
+        data-guide="citewise-add-gap"
+        style={{
+          background: "var(--cw-bg-surface, #ffffff)",
+          border: "1px solid var(--cw-border, #e5e7eb)",
+          borderRadius: "16px",
+          overflow: "hidden",
+          display: "flex",
+          flexDirection: "column",
+          boxShadow: "0 4px 16px rgba(0, 0, 0, 0.05)",
+        }}
+      >
+        <div
+          className="workflow-card-header"
+          onClick={() => setAddOwnGapOpen((o) => !o)}
+          style={{
+            padding: "1.125rem 1.5rem",
+            borderBottom: addOwnGapOpen ? "1px solid var(--cw-border, #e5e7eb)" : "none",
+            background: "var(--cw-bg-surface-elevated, #f9fafb)",
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "1rem",
+            flexShrink: 0,
+            cursor: "pointer",
+            userSelect: "none",
+          }}
+        >
+          <div>
+            <h2 style={{ margin: 0, fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "1.05rem", color: "var(--cw-text-primary, #0f0e17)" }}>
+              Add Your Own Gap
+            </h2>
+          </div>
+          <span style={{ display: "inline-flex", alignItems: "center", color: "var(--cw-text-muted, #6b7280)", flexShrink: 0 }}>
+            {addOwnGapOpen ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
+          </span>
+        </div>
+
+        {addOwnGapOpen && (
+          <div style={{ padding: "1.25rem 1.5rem" }}>
+          <div style={{ display: "flex", gap: "10px", alignItems: "flex-end" }}>
+            <textarea
+              ref={newGapInputRef}
+              value={newGapText}
+              onChange={(e) => {
+                setNewGapText(e.target.value);
+                e.target.style.height = "auto";
+                e.target.style.height = `${Math.min(Math.max(e.target.scrollHeight, 38), 180)}px`;
+              }}
+              onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleAdd(); } }}
+              placeholder="Describe a gap you've identified…"
+              rows={1}
+              style={{
+                flex: 1,
+                minHeight: "38px",
+                height: "38px",
+                maxHeight: "180px",
+                background: "var(--cw-bg-input, #ffffff)",
+                border: "1px solid var(--cw-border, #e5e7eb)",
+                borderRadius: "8px",
+                color: "var(--cw-text-primary, #111827)",
+                padding: "0.5rem 0.85rem",
+                fontFamily: "'Poppins', sans-serif",
+                fontSize: "0.85rem",
+                lineHeight: 1.45,
+                resize: "none",
+                overflowY: "auto",
+                outline: "none",
+                boxSizing: "border-box",
+                transition: "border-color 0.15s ease, box-shadow 0.15s ease",
+              }}
+              onFocus={(e) => {
+                e.currentTarget.style.borderColor = "#ea580c";
+                e.currentTarget.style.boxShadow = "0 0 0 2px rgba(234, 88, 12, 0.15)";
+              }}
+              onBlur={(e) => {
+                e.currentTarget.style.borderColor = "var(--cw-border, #e5e7eb)";
+                e.currentTarget.style.boxShadow = "none";
+              }}
+            />
+            <button
+              onClick={handleAdd}
+              disabled={!newGapText.trim()}
+              style={{
+                background: newGapText.trim() ? "#ea580c" : "var(--cw-border-subtle, rgba(255, 255, 255, 0.08))",
+                color: newGapText.trim() ? "#ffffff" : "var(--cw-text-muted, #9ca3af)",
+                border: `1px solid ${newGapText.trim() ? "#ea580c" : "var(--cw-border, #e5e7eb)"}`,
+                borderRadius: "8px",
+                padding: "0 18px",
+                height: "38px",
+                cursor: newGapText.trim() ? "pointer" : "not-allowed",
+                fontFamily: "'Poppins', sans-serif",
+                fontSize: "0.82rem",
+                fontWeight: 700,
+                flexShrink: 0,
+                transition: "all 180ms ease",
+                boxShadow: newGapText.trim() ? "0 2px 8px rgba(234, 88, 12, 0.22)" : "none",
+              }}
+              onMouseEnter={(e) => {
+                if (newGapText.trim()) {
+                  e.currentTarget.style.background = "#c2410c";
+                  e.currentTarget.style.borderColor = "#c2410c";
+                  e.currentTarget.style.transform = "translateY(-1px)";
+                  e.currentTarget.style.boxShadow = "0 4px 14px rgba(234, 88, 12, 0.35)";
+                }
+              }}
+              onMouseLeave={(e) => {
+                if (newGapText.trim()) {
+                  e.currentTarget.style.background = "#ea580c";
+                  e.currentTarget.style.borderColor = "#ea580c";
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "0 2px 8px rgba(234, 88, 12, 0.22)";
+                }
+              }}
+              onMouseDown={(e) => {
+                if (newGapText.trim()) {
+                  e.currentTarget.style.transform = "translateY(0)";
+                  e.currentTarget.style.boxShadow = "0 2px 6px rgba(234, 88, 12, 0.2)";
+                }
+              }}
+            >
+              Add
+            </button>
+          </div>
+        </div>
+        )}
+      </div>
+
   </div>
 );
 }
