@@ -8,6 +8,7 @@ import { Compass } from "lucide-react";
 import { apiFetch } from "../../../api/http";
 import WorkflowCardHeader from "../WorkflowCardHeader";
 import WorkflowPartnerLoadingUI from "./WorkflowPartnerLoadingUI";
+import { clearManualHandoff, recordCatalystCopy } from "../../../citewise/lib/manualHandoffTracker";
 
 export default function TopicSuggesterOutput({
   result,
@@ -58,6 +59,7 @@ export default function TopicSuggesterOutput({
 
   const handleDraftIntroduction = async () => {
     if (!activeItem) return;
+    clearManualHandoff();
     setImporting(true);
     try {
       // Clear only this group's previous CiteWise keys
@@ -213,6 +215,10 @@ export default function TopicSuggesterOutput({
                   >
                     <h6
                       className="fw-bold mb-0 text-truncate w-100"
+                      onCopy={(e) => {
+                        e.stopPropagation();
+                        recordCatalystCopy(group_id, "title", e);
+                      }}
                       style={{
                         color: isSelected ? "#ea580c" : "#0f0e17",
                         margin: 0,
@@ -232,6 +238,7 @@ export default function TopicSuggesterOutput({
         {/* RIGHT DETAIL */}
         <div
           className="flex-grow-1 d-flex flex-column workflow-result-detail"
+          onCopy={(e) => recordCatalystCopy(group_id, "title", e)}
           style={{
             minHeight: 0,
             overflow: "visible",
@@ -241,12 +248,22 @@ export default function TopicSuggesterOutput({
         >
           {activeItem ? (
             <>
-              <div className="workflow-result-heading flex-shrink-0">
+              <div
+                className="workflow-result-heading flex-shrink-0"
+                onCopy={(e) => {
+                  e.stopPropagation();
+                  recordCatalystCopy(group_id, "title", e);
+                }}
+              >
                 <span className="workflow-result-kicker">Selected topic</span>
                 <h4 className="fw-bold mb-0" style={{ color: "#0f0e17" }}>{activeItem.title}</h4>
               </div>
               <div
                 className="p-4 rounded-3 workflow-result-reading-card flex-grow-1"
+                onCopy={(e) => {
+                  e.stopPropagation();
+                  recordCatalystCopy(group_id, "rationale", e);
+                }}
                 style={{
                   backgroundColor: "#f9fafb",
                   border: "1px solid #e5e7eb",

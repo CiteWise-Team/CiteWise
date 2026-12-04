@@ -5,6 +5,7 @@ import { RiLoader4Line } from "react-icons/ri";
 import { Layers } from "lucide-react";
 import WorkflowCardHeader from "../WorkflowCardHeader";
 import WorkflowPartnerLoadingUI from "./WorkflowPartnerLoadingUI";
+import { recordCatalystCopy } from "../../../citewise/lib/manualHandoffTracker";
 
 export default function GapOutput({
   result,
@@ -165,6 +166,10 @@ export default function GapOutput({
                   >
                     <h6
                       className="fw-bold mb-0 text-truncate w-100"
+                      onCopy={(e) => {
+                        e.stopPropagation();
+                        recordCatalystCopy(group_id, "gap", e);
+                      }}
                       style={{
                         color: isSelected ? "#ea580c" : "#0f0e17",
                         margin: 0,
@@ -183,6 +188,7 @@ export default function GapOutput({
 
         <div
           className="flex-grow-1 d-flex flex-column workflow-result-detail"
+          onCopy={(e) => recordCatalystCopy(group_id, "gap", e)}
           style={{
             minHeight: 0,
             overflow: "visible",
@@ -192,12 +198,22 @@ export default function GapOutput({
         >
           {activeItem ? (
             <>
-              <div className="workflow-result-heading flex-shrink-0">
+              <div
+                className="workflow-result-heading flex-shrink-0"
+                onCopy={(e) => {
+                  e.stopPropagation();
+                  recordCatalystCopy(group_id, "gap", e);
+                }}
+              >
                 <span className="workflow-result-kicker">Selected gap</span>
                 <h4 className="fw-bold mb-0" style={{ color: "#0f0e17" }}>{activeItem.title}</h4>
               </div>
               <div
                 className="p-4 rounded-3 workflow-result-reading-card gap-reading-card"
+                onCopy={(e) => {
+                  e.stopPropagation();
+                  recordCatalystCopy(group_id, "gap", e);
+                }}
                 style={{
                   backgroundColor: "#f9fafb",
                   border: "1px solid #e5e7eb",

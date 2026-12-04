@@ -9,6 +9,12 @@ import UploadAllButton from "../../rrl-upload/components/UploadAllButton";
 import { apiFetch } from "../../../../api/http";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import ModernToast from "../../../../components/ui/ModernToast";
+import {
+  clearManualHandoff,
+  getActiveManualHandoff,
+  markManualHandoffSubmitted,
+  recordCiteWisePaste,
+} from "../../../lib/manualHandoffTracker";
 
 const MAX_FILE_MB = 20;
 const DUPLICATE_REMOVE_DELAY = 3000;
@@ -261,6 +267,12 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
     setError("");
     setIsLoading(true);
 
+    const activeHandoff = getActiveManualHandoff();
+    const shouldRecordHandoff = Boolean(title && rationale && gaps.length > 0);
+    const handoffStartedAt =
+      activeHandoff?.startedAt || setupStartedAtRef.current || new Date().toISOString();
+    const handoffCompletedAt = activeHandoff?.completedAt || new Date().toISOString();
+
     try {
       const { res: response, data: payload } = await apiFetch(`/api/catalyst/manual-baseline`, {
         method: "POST",
@@ -271,11 +283,22 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
           rationale,
           gaps,
           setupStartedAt: setupStartedAtRef.current || new Date().toISOString(),
+          ...(shouldRecordHandoff
+            ? {
+                recordHandoffTiming: true,
+                handoffStartedAt,
+                handoffCompletedAt,
+              }
+            : {}),
         }),
       });
 
       if (!response.ok || !payload?.success) {
         throw new Error(payload?.message || "Unable to save manual research data.");
+      }
+
+      if (shouldRecordHandoff) {
+        markManualHandoffSubmitted();
       }
 
       const savedData = {
@@ -671,6 +694,7 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
         localStorage.removeItem(key);
       }
     }
+    clearManualHandoff();
     sessionStorage.clear();
   };
 
@@ -972,6 +996,7 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
                         type="text"
                         value={manualTitle}
                         onChange={(e) => setManualTitle(e.target.value)}
+                        onPaste={(e) => recordCiteWisePaste(groupId, "title", e)}
                         placeholder="Paste or type your research title..."
                         style={{
                           width: "100%",
@@ -994,6 +1019,7 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
                         rows={3}
                         value={manualRationale}
                         onChange={(e) => setManualRationale(e.target.value)}
+                        onPaste={(e) => recordCiteWisePaste(groupId, "rationale", e)}
                         placeholder="Paste or type your research rationale..."
                         style={{
                           width: "100%",
@@ -1017,6 +1043,7 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
                         rows={3}
                         value={manualGapsText}
                         onChange={(e) => setManualGapsText(e.target.value)}
+                        onPaste={(e) => recordCiteWisePaste(groupId, "gap", e)}
                         placeholder="Paste or type research gaps (one per line or semicolon-separated)..."
                         style={{
                           width: "100%",
@@ -1068,7 +1095,7 @@ export default function WorkspaceImportLayout({ groupId, onImportSuccess, onProc
 
           {/* ✨ Gap Workshop in the left column (below CATalyst) */}
           {catalystData && (
-            <GapWorkshop sessionId={sessionId} catalystData={catalystData} />
+            <GapWorkshop groupId={groupId} sessionId={sessionId} catalystData={catalystData} />
           )}
         </div>
 

@@ -43,6 +43,27 @@ function isMissingSetupTimingColumnError(err) {
   return /setup_mode|setup_started_at|setup_completed_at|user_id|import_fidelity_json|schema cache|column/i.test(String(err?.message ?? ''));
 }
 
+function isMissingHandoffModeColumnError(err) {
+  return /handoff_mode|schema cache|column/i.test(String(err?.message ?? ''));
+}
+
+async function insertHandoffTimingRow(timing) {
+  let { error } = await supabase.from('catalyst_handoff_timings').insert(timing);
+  if (error && isMissingHandoffModeColumnError(error) && Object.prototype.hasOwnProperty.call(timing, 'handoff_mode')) {
+    console.warn('[CATalyst handoff timing] handoff_mode column missing on catalyst_handoff_timings. Apply api/migrations/009_manual_catalyst_handoff_timings.sql.');
+    const { handoff_mode: _ignored, ...fallbackTiming } = timing;
+    const retry = await supabase.from('catalyst_handoff_timings').insert(fallbackTiming);
+    if (!retry.error) {
+      console.info('[CATalyst handoff timing]', JSON.stringify(fallbackTiming));
+    }
+    return { error: retry.error ?? null, migrated: false };
+  }
+  if (!error) {
+    console.info('[CATalyst handoff timing]', JSON.stringify(timing));
+  }
+  return { error: error ?? null, migrated: true };
+}
+
 const OPTIONAL_BASELINE_COLS = [
   'setup_mode',
   'setup_started_at',
@@ -401,14 +422,14 @@ router.post('/import', requireGroupAccess((req) => req.body?.workspaceId), async
         session_id: sessionId,
         user_id: req.user?.id ?? null,
         catalyst_workspace_id: workspaceId.trim(),
+        handoff_mode: 'auto',
         started_at: new Date(handoffStartMs).toISOString(),
         completed_at: completedAt,
         duration_seconds: Number((Number(process.hrtime.bigint() - handoffClock) / 1e9).toFixed(3)),
       };
       try {
-        const { error } = await supabase.from('catalyst_handoff_timings').insert(timing);
+        const { error } = await insertHandoffTimingRow(timing);
         if (error) console.warn('[CATalyst handoff timing] Could not persist:', error.message);
-        console.info('[CATalyst handoff timing]', JSON.stringify(timing));
       } catch (error) {
         console.warn('[CATalyst handoff timing] Could not persist:', error.message);
       }
@@ -470,6 +491,32 @@ router.post('/manual-baseline', requireGroupAccess((req) => req.body?.workspaceI
 
     await persistBaselineRow(baseline);
 
+    if (req.body?.recordHandoffTiming === true && title && rationale && gaps.length) {
+      const handoffStartedAt = parseIsoTimestamp(req.body?.handoffStartedAt);
+      const handoffCompletedAt = parseIsoTimestamp(req.body?.handoffCompletedAt) ?? new Date().toISOString();
+      if (handoffStartedAt) {
+        const startMs = Date.parse(handoffStartedAt);
+        const endMs = Date.parse(handoffCompletedAt);
+        if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs >= startMs) {
+          const timing = {
+            session_id: sessionId,
+            user_id: req.user?.id ?? null,
+            catalyst_workspace_id: workspaceId || sessionId,
+            handoff_mode: 'manual',
+            started_at: handoffStartedAt,
+            completed_at: handoffCompletedAt,
+            duration_seconds: Number(((endMs - startMs) / 1000).toFixed(3)),
+          };
+          try {
+            const { error } = await insertHandoffTimingRow(timing);
+            if (error) console.warn('[CATalyst handoff timing] Could not persist manual timing:', error.message);
+          } catch (error) {
+            console.warn('[CATalyst handoff timing] Could not persist manual timing:', error.message);
+          }
+        }
+      }
+    }
+
     console.log(`✓ Saved manual baseline for session ${sessionId} - title: ${title.slice(0, 60)}`);
 
     return res.json({
@@ -487,6 +534,65 @@ router.post('/manual-baseline', requireGroupAccess((req) => req.body?.workspaceI
   } catch (err) {
     console.error('[catalyst manual-baseline]', err.message);
     return res.status(500).json({ success: false, message: `Failed to save manual baseline: ${err.message}`, data: null });
+  }
+});
+
+// POST /api/catalyst/manual-handoff-timing  – records manual copy-paste transfer from CATalyst to CiteWise
+// Body: { workspaceId, sessionId?, startedAt, completedAt, fields: { title, gap, rationale } }
+router.post('/manual-handoff-timing', requireGroupAccess((req) => req.body?.workspaceId), async (req, res) => {
+  const workspaceId = String(req.body?.workspaceId ?? '').trim();
+  const fields = req.body?.fields;
+  const startedAt = parseIsoTimestamp(req.body?.startedAt);
+  const completedAt = parseIsoTimestamp(req.body?.completedAt);
+
+  if (!workspaceId) {
+    return res.status(400).json({ success: false, message: 'Workspace ID is required', data: null });
+  }
+  if (!Boolean(fields?.title) || !Boolean(fields?.gap) || !Boolean(fields?.rationale)) {
+    return res.status(400).json({
+      success: false,
+      message: 'All three fields (title, gap, rationale) are required to record manual handoff timing',
+      data: null,
+    });
+  }
+  if (!startedAt || !completedAt) {
+    return res.status(400).json({ success: false, message: 'Valid startedAt and completedAt timestamps are required', data: null });
+  }
+
+  const startMs = Date.parse(startedAt);
+  const endMs = Date.parse(completedAt);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) {
+    return res.status(400).json({ success: false, message: 'completedAt must be greater than or equal to startedAt', data: null });
+  }
+
+  try {
+    const sessionId = String(req.body?.sessionId ?? '').trim() || deriveSessionId(req.user?.id, workspaceId) || uuidv4();
+    const timing = {
+      session_id: sessionId,
+      user_id: req.user?.id ?? null,
+      catalyst_workspace_id: workspaceId,
+      handoff_mode: 'manual',
+      started_at: startedAt,
+      completed_at: completedAt,
+      duration_seconds: Number(((endMs - startMs) / 1000).toFixed(3)),
+    };
+
+    const { error, migrated } = await insertHandoffTimingRow(timing);
+    if (error) {
+      throw new Error(error.message);
+    }
+
+    return res.json({
+      success: true,
+      message: 'Manual handoff timing recorded',
+      data: {
+        ...timing,
+        migrated,
+      },
+    });
+  } catch (err) {
+    console.error('[catalyst manual-handoff-timing]', err.message);
+    return res.status(500).json({ success: false, message: `Failed to record manual handoff timing: ${err.message}`, data: null });
   }
 });
 

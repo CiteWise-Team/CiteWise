@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(HERE, '../../..');
 
-function makeCatalystSupabaseMock(state, { missingTimingCols = false } = {}) {
+function makeCatalystSupabaseMock(state, { missingTimingCols = false, missingHandoffModeCol = false } = {}) {
   const TIMING_COLS = ['setup_mode', 'setup_started_at', 'setup_completed_at'];
 
   const hasTimingColInPayload = (obj) =>
@@ -41,6 +41,12 @@ function makeCatalystSupabaseMock(state, { missingTimingCols = false } = {}) {
 
       const execute = async () => {
         if (table === 'catalyst_handoff_timings' && ctx.op === 'insert') {
+          if (missingHandoffModeCol && ctx.payload && Object.prototype.hasOwnProperty.call(ctx.payload, 'handoff_mode')) {
+            return {
+              data: null,
+              error: { message: "Could not find the 'handoff_mode' column of 'catalyst_handoff_timings' in the schema cache" },
+            };
+          }
           state.handoffs.push(ctx.payload);
           return { data: [ctx.payload], error: null };
         }
@@ -238,7 +244,7 @@ describe('T1 Setup-Time Reduction & ?mode=manual Telemetry', () => {
     const success = await sendImport();
     expect(success.status).toBe(200);
     expect(dbState.handoffs).toHaveLength(1);
-    expect(dbState.handoffs[0]).toMatchObject({ session_id: success.body.data.sessionId, catalyst_workspace_id: 'grp-auto-1' });
+    expect(dbState.handoffs[0]).toMatchObject({ session_id: success.body.data.sessionId, catalyst_workspace_id: 'grp-auto-1', handoff_mode: 'auto' });
     expect(dbState.handoffs[0].duration_seconds).toBeGreaterThanOrEqual(0);
     expect(Date.parse(dbState.handoffs[0].completed_at)).toBeGreaterThanOrEqual(Date.parse(dbState.handoffs[0].started_at));
     dbState.gaps = [];
@@ -297,4 +303,183 @@ describe('T1 Setup-Time Reduction & ?mode=manual Telemetry', () => {
     expect(src).toContain('Rationale');
     expect(src).toContain('Research Gaps');
   });
-});
+
+  it('records manual copy-paste handoff timing with handoff_mode="manual" via /manual-handoff-timing and /manual-baseline', async () => {
+    const missingField = await request(app)
+      .post('/api/catalyst/manual-handoff-timing')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({
+        workspaceId: 'grp-manual-1',
+        startedAt: '2026-12-04T04:00:00.000Z',
+        completedAt: '2026-12-04T04:00:12.500Z',
+        fields: { title: true, gap: false, rationale: true },
+      });
+    expect(missingField.status).toBe(400);
+
+    const invertedTime = await request(app)
+      .post('/api/catalyst/manual-handoff-timing')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({
+        workspaceId: 'grp-manual-1',
+        startedAt: '2026-12-04T04:00:20.000Z',
+        completedAt: '2026-12-04T04:00:10.000Z',
+        fields: { title: true, gap: true, rationale: true },
+      });
+    expect(invertedTime.status).toBe(400);
+
+    const manualPaste = await request(app)
+      .post('/api/catalyst/manual-handoff-timing')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({
+        workspaceId: 'grp-manual-1',
+        sessionId: 'sess-manual-paste-1',
+        startedAt: '2026-12-04T04:00:00.000Z',
+        completedAt: '2026-12-04T04:00:12.500Z',
+        fields: { title: true, gap: true, rationale: true },
+      });
+    expect(manualPaste.status).toBe(200);
+    expect(dbState.handoffs).toHaveLength(1);
+    expect(dbState.handoffs[0]).toMatchObject({
+      session_id: 'sess-manual-paste-1',
+      catalyst_workspace_id: 'grp-manual-1',
+      handoff_mode: 'manual',
+      duration_seconds: 12.5,
+    });
+
+    const baselineIncomplete = await request(app)
+      .post('/api/catalyst/manual-baseline')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({
+        workspaceId: 'grp-manual-1',
+        title: 'Only Title and Rationale',
+        rationale: 'Some rationale',
+        gaps: [],
+        recordHandoffTiming: true,
+        handoffStartedAt: '2026-12-04T04:01:00.000Z',
+        handoffCompletedAt: '2026-12-04T04:01:10.000Z',
+      });
+    expect(baselineIncomplete.status).toBe(200);
+    expect(dbState.handoffs).toHaveLength(1);
+
+    const baselineComplete = await request(app)
+      .post('/api/catalyst/manual-baseline')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({
+        workspaceId: 'grp-manual-1',
+        title: 'Complete Manual Study',
+        rationale: 'Copied rationale',
+        gaps: ['Copied gap 1'],
+        recordHandoffTiming: true,
+        handoffStartedAt: '2026-12-04T04:02:00.000Z',
+        handoffCompletedAt: '2026-12-04T04:02:18.250Z',
+      });
+    expect(baselineComplete.status).toBe(200);
+    expect(dbState.handoffs).toHaveLength(2);
+    expect(dbState.handoffs[1]).toMatchObject({
+      session_id: baselineComplete.body.data.sessionId,
+      catalyst_workspace_id: 'grp-manual-1',
+      handoff_mode: 'manual',
+      duration_seconds: 18.25,
+    });
+  });
+
+  it('degrades gracefully when migration 009 handoff_mode column is not yet in Supabase', async () => {
+    vi.resetModules();
+    vi.doMock('../common/middlewares/groupAccess.middleware.js', () => ({ requireGroupAccess: () => (_req, _res, next) => next() }));
+    vi.doMock('../common/config/supabaseClient.js', () => ({
+      default: makeCatalystSupabaseMock(dbState, { missingHandoffModeCol: true }),
+    }));
+    const unmigratedApp = (await import('../app.js')).default;
+
+    const res = await request(unmigratedApp)
+      .post('/api/catalyst/manual-handoff-timing')
+      .set('Authorization', 'Bearer valid-jwt')
+      .send({
+        workspaceId: 'grp-manual-1',
+        startedAt: '2026-12-04T04:00:00.000Z',
+        completedAt: '2026-12-04T04:00:05.000Z',
+        fields: { title: true, gap: true, rationale: true },
+      });
+    expect(res.status).toBe(200);
+    expect(res.body.data.migrated).toBe(false);
+    expect(dbState.handoffs).toHaveLength(1);
+    expect(dbState.handoffs[0].handoff_mode).toBeUndefined();
+  });
+
+  it('tracks CATalyst copy -> CiteWise paste across tabs in manualHandoffTracker.js', async () => {
+    const tracker = await import('../../../web/src/citewise/lib/manualHandoffTracker.js');
+    const mem = new Map();
+    const storage = {
+      getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+      setItem: (k, v) => mem.set(k, String(v)),
+      removeItem: (k) => mem.delete(k),
+    };
+
+    const t0 = new Date('2026-12-04T04:00:00.000Z');
+    const t1 = new Date('2026-12-04T04:00:04.000Z');
+    const t2 = new Date('2026-12-04T04:00:09.000Z');
+    const t3 = new Date('2026-12-04T04:00:15.000Z');
+
+    // Empty copy/paste should be ignored
+    expect(tracker.recordCatalystCopy('grp-1', 'title', '   ', { storage, now: t0 })).toBeNull();
+    expect(tracker.recordCiteWisePaste('grp-1', 'title', '   ', { storage, now: t0 }).tracked).toBe(false);
+
+    // First copy starts the clock; subsequent copies keep the original startedAt
+    const s1 = tracker.recordCatalystCopy('grp-1', 'title', 'My Title', { storage, now: t0 });
+    expect(s1.startedAt).toBe(t0.toISOString());
+    const s2 = tracker.recordCatalystCopy('grp-1', 'rationale', 'My Rationale', { storage, now: t1 });
+    expect(s2.startedAt).toBe(t0.toISOString());
+
+    // Paste in any order; readyToSubmit becomes true only on the 3rd field
+    const p1 = tracker.recordCiteWisePaste('grp-1', 'rationale', 'My Rationale', { storage, now: t1 });
+    expect(p1.tracked).toBe(true);
+    expect(p1.readyToSubmit).toBe(false);
+
+    const p2 = tracker.recordCiteWisePaste('grp-1', 'title', 'My Title', { storage, now: t2 });
+    expect(p2.readyToSubmit).toBe(false);
+
+    const p3 = tracker.recordCiteWisePaste('grp-1', 'gap', 'My Gap', { storage, now: t3 });
+    expect(p3.readyToSubmit).toBe(true);
+    expect(p3.state.startedAt).toBe(t0.toISOString());
+    expect(p3.state.completedAt).toBe(t3.toISOString());
+
+    tracker.markManualHandoffSubmitted({ storage });
+    expect(tracker.getActiveManualHandoff({ storage, now: t3 })).toBeNull();
+
+    // Stale copy (> 30 min) resets on next copy and is ignored on paste
+    const tFresh = new Date('2026-12-04T05:00:00.000Z');
+    tracker.recordCatalystCopy('grp-1', 'title', 'Fresh Title', { storage, now: tFresh });
+    const tExpired = new Date('2026-12-04T05:40:00.000Z');
+    expect(tracker.recordCiteWisePaste('grp-1', 'title', 'Fresh Title', { storage, now: tExpired }).tracked).toBe(false);
+  });
+
+  it('verifies CATalyst and CiteWise components wire manual copy-paste timing hooks', () => {
+    const topicSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'web/src/components/workspace/output/TopicSuggesterOutput.jsx'),
+      'utf8'
+    );
+    const gapSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'web/src/components/workspace/output/GapOutput.jsx'),
+      'utf8'
+    );
+    const workshopSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'web/src/citewise/module1/catalyst-import/components/GapWorkshop.jsx'),
+      'utf8'
+    );
+    const importSrc = fs.readFileSync(
+      path.join(REPO_ROOT, 'web/src/citewise/module1/catalyst-import/components/WorkspaceImportLayout.jsx'),
+      'utf8'
+    );
+
+    expect(topicSrc).toContain('recordCatalystCopy(group_id, "title"');
+    expect(topicSrc).toContain('recordCatalystCopy(group_id, "rationale"');
+    expect(gapSrc).toContain('recordCatalystCopy(group_id, "gap"');
+    expect(workshopSrc).toContain('handleManualFieldPaste("title"');
+    expect(workshopSrc).toContain('handleManualFieldPaste("rationale"');
+    expect(workshopSrc).toContain('handleManualFieldPaste("gap"');
+    expect(workshopSrc).toContain('/api/catalyst/manual-handoff-timing');
+    expect(importSrc).toContain('recordCiteWisePaste(groupId, "title"');
+    expect(importSrc).toContain('recordCiteWisePaste(groupId, "rationale"');
+    expect(importSrc).toContain('recordCiteWisePaste(groupId, "gap"');
+  });
+  });

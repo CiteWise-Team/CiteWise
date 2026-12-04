@@ -4,6 +4,11 @@ import theme, { ui } from "../../../theme";
 import * as store from "../../../lib/citewiseStore";
 import { apiFetch } from "../../../../api/http";
 import useIsMobile from "../../../../hooks/useIsMobile";
+import {
+  markManualHandoffSubmitted,
+  recordCiteWisePaste,
+  unmarkManualHandoffSubmitted,
+} from "../../../lib/manualHandoffTracker";
 
 const SOURCE_BADGE = {
   catalyst: { label: "CATalyst", color: theme.accent },
@@ -11,7 +16,7 @@ const SOURCE_BADGE = {
   combined: { label: "Combined", color: theme.warning },
 };
 
-export default function GapWorkshop({ sessionId, catalystData }) {
+export default function GapWorkshop({ groupId, sessionId, catalystData }) {
   const isMobile = useIsMobile();
   const [gaps, setGaps] = useState(() => store.getGaps(sessionId));
   const [newGapText, setNewGapText] = useState("");
@@ -110,6 +115,36 @@ export default function GapWorkshop({ sessionId, catalystData }) {
     setChosenTitleState(title);
   };
 
+  const handleManualFieldPaste = async (field, event) => {
+    const result = recordCiteWisePaste(groupId, field, event);
+    if (!result?.readyToSubmit) return;
+
+    const workspaceId = groupId || result.state?.sourceGroupId || "";
+    if (!workspaceId) return;
+
+    markManualHandoffSubmitted();
+    try {
+      const { res, data } = await apiFetch("/api/catalyst/manual-handoff-timing", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspaceId,
+          sessionId: sessionId || undefined,
+          startedAt: result.state.startedAt,
+          completedAt: result.state.completedAt,
+          fields: result.state.pasted,
+        }),
+      });
+      if (!res.ok || !data?.success) {
+        unmarkManualHandoffSubmitted();
+        console.warn("[manualHandoffTiming] Failed to record:", data?.message || res.status);
+      }
+    } catch (err) {
+      unmarkManualHandoffSubmitted();
+      console.warn("[manualHandoffTiming] Failed to record:", err?.message || err);
+    }
+  };
+
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: isMobile ? "16px" : "14px" }}>
       {/* ── Panel 1: Research Gap Workshop ─────────────────────── */}
@@ -188,7 +223,7 @@ export default function GapWorkshop({ sessionId, catalystData }) {
                 const isEditing = editingId === gap.id;
                 const noteOpen = expandedNote === gap.id;
                 const effectiveNote = gap.note && !/^combined from/i.test(gap.note.trim()) ? gap.note : "";
-                return (
+  return (
                   <div
                     key={gap.id}
                     className={`citewise-gap-card ${gap.selected ? "selected" : ""}`}
@@ -726,7 +761,7 @@ export default function GapWorkshop({ sessionId, catalystData }) {
               <div style={{ display: "flex", flexDirection: "column", gap: "6px" }}>
                 {titleSuggestions.map((t, idx) => {
                   const active = chosenTitle === t;
-                  return (
+  return (
                     <button
                       key={idx}
                       onClick={() => pickTitle(t)}
@@ -763,6 +798,7 @@ export default function GapWorkshop({ sessionId, catalystData }) {
             </label>
             <input
               value={chosenTitle}
+              onPaste={(e) => handleManualFieldPaste("title", e)}
               onChange={(e) => pickTitle(e.target.value)}
               placeholder={catalystData?.title || "Derive a title from your gaps above…"}
               style={{
@@ -800,7 +836,7 @@ export default function GapWorkshop({ sessionId, catalystData }) {
           <label htmlFor="manual-research-rationale" style={{ margin: 0, fontFamily: "'Poppins', sans-serif", fontWeight: 700, fontSize: "1.05rem", color: "var(--cw-text-primary, #0f0e17)" }}>Add Your Own Rationale</label>
         </div>
         <div style={{ padding: "1.25rem 1.5rem" }}>
-          <textarea id="manual-research-rationale" aria-describedby="manual-rationale-help" rows={4} value={manualRationale} onChange={(event) => { setManualRationale(event.target.value); store.setManualRationale(sessionId, event.target.value); }} placeholder="Paste or type your research rationale..." style={{ width: "100%", boxSizing: "border-box", background: "var(--cw-bg-input, #ffffff)", color: "var(--cw-text-primary, #111827)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: "10px", padding: "0.65rem 0.85rem", fontFamily: "'Poppins', sans-serif", resize: "vertical" }} />
+          <textarea id="manual-research-rationale" aria-describedby="manual-rationale-help" rows={4} value={manualRationale} onChange={(event) => { setManualRationale(event.target.value); store.setManualRationale(sessionId, event.target.value); }} onPaste={(event) => handleManualFieldPaste("rationale", event)} placeholder="Paste or type your research rationale..." style={{ width: "100%", boxSizing: "border-box", background: "var(--cw-bg-input, #ffffff)", color: "var(--cw-text-primary, #111827)", border: "1px solid var(--cw-border, #e5e7eb)", borderRadius: "10px", padding: "0.65rem 0.85rem", fontFamily: "'Poppins', sans-serif", resize: "vertical" }} />
           <small id="manual-rationale-help" style={{ color: "var(--cw-text-muted, #6b7280)", display: "block", marginTop: 6 }}>Used for title suggestions and introduction drafting. Leave blank to use the imported rationale.</small>
         </div>
       </div>
@@ -850,6 +886,7 @@ export default function GapWorkshop({ sessionId, catalystData }) {
             <textarea
               ref={newGapInputRef}
               value={newGapText}
+              onPaste={(e) => handleManualFieldPaste("gap", e)}
               onChange={(e) => {
                 setNewGapText(e.target.value);
                 e.target.style.height = "auto";
